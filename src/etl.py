@@ -1,33 +1,136 @@
 from __future__ import annotations
 
 import csv
+from dataclasses import dataclass, replace
+import logging
 from pathlib import Path
+from typing import Any
 
-from src.nbp_client import NBPClient
+from src.nbp_client import NBPClient, NBPClientError
 
+logger = logging.getLogger(__name__)
+
+CURRENCY_CSV_HEADER = ["data", "kurs", "numer_tabeli", "zmiana_proc"]
 SUPPORTED_CURRENCIES = ["EUR", "USD"]
-CURRENCY_CSV_HEADER = ["data", "kurs", "numer_tabeli"]
 
 
-def append_currency_rates(currency_code: str, data_dir: Path, client: NBPClient, count: int = 10) -> Path:
-    code = currency_code.strip().upper()
-    csv_path = data_dir / f"kursy_{code.lower()}.csv"
+@dataclass(frozen=True)
+class RateRecord:
+    data: str
+    kurs: float
+    numer_tabeli: str
+    zmiana_proc: float = 0.0
+
+    def to_row(self) -> list[str]:
+        return [
+            self.data,
+            f"{self.kurs:.4f}",
+            self.numer_tabeli,
+            f"{self.zmiana_proc:+.2f}%",
+        ]
+
+
+def parse_percent(val: str) -> float:
+    cleaned = val.replace("%", "").replace("+", "").strip()
+    if not cleaned:
+        return 0.0
+    try:
+        return float(cleaned)
+    except ValueError:
+        return 0.0
+
+
+def read_currency_csv(csv_path: Path) -> dict[str, RateRecord]:
+    if not csv_path.exists():
+        return {}
+
+    records: dict[str, RateRecord] = {}
+    with open(csv_path, mode="r", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            date_str = (row.get("data") or "").strip()
+            if not date_str:
+                continue
+            try:
+                records[date_str] = RateRecord(
+                    data=date_str,
+                    kurs=float(row.get("kurs", 0.0)),
+                    numer_tabeli=(row.get("numer_tabeli") or "").strip(),
+                    zmiana_proc=parse_percent(row.get("zmiana_proc", "0.0")),
+                )
+            except (ValueError, TypeError) as exc:
+                logger.warning("Pominięto uszkodzony wiersz: %s", exc)
+
+    return records
+
+
+def recalculate_currency_records(records: dict[str, RateRecord]) -> list[RateRecord]:
+    result: list[RateRecord] = []
+    prev_rate: float | None = None
+
+    for date_key in sorted(records):
+        rec = records[date_key]
+        change = ((rec.kurs - prev_rate) / prev_rate) * 100.0 if prev_rate else 0.0
+        result.append(replace(rec, zmiana_proc=change))
+        prev_rate = rec.kurs
+
+    return result
+
+
+def write_currency_csv(csv_path: Path, records: list[RateRecord]) -> bool:
     csv_path.parent.mkdir(parents=True, exist_ok=True)
+    rows = [CURRENCY_CSV_HEADER] + [r.to_row() for r in records]
+    new_content = "\n".join(",".join(row) for row in rows) + "\n"
 
-    rates = client.get_currency_rates_last_n(code, count=count)
-    write_header = not csv_path.exists()
+    if csv_path.exists() and csv_path.read_text(encoding="utf-8") == new_content:
+        return False
 
-    with open(csv_path, mode="a", encoding="utf-8", newline="") as f:
-        writer = csv.writer(f)
-        if write_header:
-            writer.writerow(CURRENCY_CSV_HEADER)
-        for item in rates:
-            writer.writerow([item["effectiveDate"], f"{item['mid']:.4f}", item["no"]])
-
-    return csv_path
+    csv_path.write_text(new_content, encoding="utf-8")
+    return True
 
 
-def run_etl(data_dir: Path, client: NBPClient | None = None) -> None:
+def update_currency_file(
+    currency_code: str,
+    data_dir: Path,
+    client: NBPClient,
+    count: int = 10,
+) -> tuple[bool, list[RateRecord]]:
+    code = currency_code.strip().upper()
+    csv_file = data_dir / f"kursy_{code.lower()}.csv"
+
+    merged = read_currency_csv(csv_file)
+    for item in client.get_currency_rates_last_n(code, count=count):
+        date_str = item.get("effectiveDate")
+        mid = float(item.get("mid", 0.0))
+        if date_str and mid > 0:
+            merged[date_str] = RateRecord(
+                data=date_str,
+                kurs=mid,
+                numer_tabeli=item.get("no", ""),
+            )
+
+    processed = recalculate_currency_records(merged)
+    changed = write_currency_csv(csv_file, processed)
+    return changed, processed
+
+
+def run_etl(
+    data_dir: Path,
+    client: NBPClient | None = None,
+    currencies: list[str] | None = None,
+    count: int = 10,
+) -> dict[str, Any]:
     active_client = client or NBPClient()
-    for code in SUPPORTED_CURRENCIES:
-        append_currency_rates(code, data_dir, active_client)
+    active_currencies = currencies or SUPPORTED_CURRENCIES
+
+    any_changed = False
+    currency_results: dict[str, list[RateRecord]] = {}
+
+    for code in active_currencies:
+        try:
+            changed, records = update_currency_file(code, data_dir, active_client, count=count)
+            any_changed = any_changed or changed
+            currency_results[code] = records
+        except NBPClientError as exc:
+            logger.error("Błąd podczas przetwarzania waluty %s: %s", code, exc)
+
+    return {"any_changed": any_changed, "currencies": currency_results}
