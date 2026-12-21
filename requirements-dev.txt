@@ -1,2 +1,2 @@
+# Testy uruchamiane za pomoca wbudowanego modulu unittest (python3 -m unittest discover -s tests).
 pytest>=8.0.0
-requests-mock>=1.11.0
