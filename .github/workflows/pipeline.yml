@@ -1,0 +1,94 @@
+name: ⏱️ Bezserwerowy Potok ETL (NBP) & GitHub Pages
+
+on:
+  schedule:
+    - cron: '30 12 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  issues: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  etl-and-publish:
+    name: Pobranie danych NBP, generowanie strony i publikacja
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Pobranie kodu repozytorium
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 🐍 Konfiguracja środowiska Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: ⚙️ Wykonanie potoku ETL i generowanie dashboardu
+        run: |
+          python3 -m src.main --data-dir dane --public-dir public --alerts-file .alerts/alerts.json --threshold 1.0
+
+      - name: 💾 Zapis nowych danych do repozytorium
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          if [ -n "$(git status --porcelain dane/)" ]; then
+            echo "Wykryto nowe dane NBP. Tworzenie zatwierdzenia..."
+            git add dane/
+            git commit -m "dane: aktualizacja kursów walut i złota [skip ci]"
+            git push
+          else
+            echo "Brak nowych notowań NBP."
+          fi
+
+      - name: 🚨 Automatyczne zgłoszenie (GitHub Issue) w razie zmiany > 1%
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 -c "
+          import json, subprocess
+          from pathlib import Path
+
+          alerts_file = Path('.alerts/alerts.json')
+          if not alerts_file.exists():
+              exit(0)
+
+          try:
+              alerts = json.loads(alerts_file.read_text(encoding='utf-8'))
+          except Exception:
+              exit(0)
+
+          for a in alerts:
+              title = a['title']
+              body = a['body']
+              check_cmd = ['gh', 'issue', 'list', '--search', title, '--json', 'title']
+              existing = subprocess.run(check_cmd, capture_output=True, text=True)
+              if title in existing.stdout:
+                  continue
+              create_cmd = ['gh', 'issue', 'create', '--title', title, '--body', body]
+              subprocess.run(create_cmd, capture_output=True, text=True)
+          "
+
+      - name: 🌐 Konfiguracja GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: 📦 Pakowanie artefaktu strony statycznej
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './public'
+
+      - name: 🚀 Wdrożenie na GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
