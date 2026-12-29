@@ -21,12 +21,23 @@ class TestAlerts(unittest.TestCase):
         self.assertTrue(alerts[0].is_increase)
         self.assertIn("🔺", alerts[0].title)
 
-    def test_no_alert_when_below_threshold(self) -> None:
+    def test_custom_threshold_propagates_to_markdown(self) -> None:
+        records = [
+            RateRecord("2026-11-01", 4.0000, "001", zmiana_proc=0.0),
+            RateRecord("2026-11-02", 4.1000, "002", zmiana_proc=2.50),
+        ]
+        alerts = check_currency_alerts({"EUR": records}, threshold=2.0)
+        self.assertEqual(len(alerts), 1)
+        self.assertIn("**2%**", alerts[0].to_markdown())
+
+    def test_no_alert_when_below_threshold_or_insufficient_history(self) -> None:
         records = [
             RateRecord("2026-11-01", 4.3000, "001", zmiana_proc=0.0),
             RateRecord("2026-11-02", 4.3100, "002", zmiana_proc=0.23),
         ]
         self.assertEqual(len(check_currency_alerts({"EUR": records}, threshold=1.0)), 0)
+        self.assertEqual(len(check_currency_alerts({"EUR": records[:1]}, threshold=0.1)), 0)
+        self.assertEqual(len(check_gold_alerts([], threshold=1.0)), 0)
 
     def test_gold_alert_on_sharp_drop(self) -> None:
         records = [

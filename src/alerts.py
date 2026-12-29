@@ -3,11 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Mapping, Sequence, TypeVar
 
 from src.etl import GoldRecord, RateRecord
 
 DEFAULT_THRESHOLD_PERCENT = 1.0
+
+T = TypeVar("T", RateRecord, GoldRecord)
 
 
 @dataclass(frozen=True)
@@ -18,6 +20,7 @@ class Alert:
     current_value: float
     previous_value: float
     change_percent: float
+    threshold: float = DEFAULT_THRESHOLD_PERCENT
     table_no: str | None = None
 
     @property
@@ -37,7 +40,7 @@ class Alert:
 
         return f"""### ⚠️ Wykryto znaczną zmianę kursu dnia {self.date}
 
-Automatyczny potok bezserwerowy zarejestrował **{direction_text}** wartości **{self.symbol}** przekraczający założony próg **{DEFAULT_THRESHOLD_PERCENT}%**.
+Automatyczny potok bezserwerowy zarejestrował **{direction_text}** wartości **{self.symbol}** przekraczający założony próg **{self.threshold:g}%**.
 
 #### Szczegóły notowania:
 - **Aktywo:** `{self.symbol}`
@@ -51,49 +54,62 @@ Automatyczny potok bezserwerowy zarejestrował **{direction_text}** wartości **
 """
 
 
+def _evaluate_series_alert(
+    asset_type: str,
+    symbol: str,
+    records: Sequence[T],
+    value_getter: Callable[[T], float],
+    threshold: float,
+    table_getter: Callable[[T], str | None] = lambda _: None,
+) -> Alert | None:
+    if len(records) < 2:
+        return None
+    latest, previous = records[-1], records[-2]
+    if abs(latest.zmiana_proc) < threshold:
+        return None
+    return Alert(
+        asset_type=asset_type,
+        symbol=symbol,
+        date=latest.data,
+        current_value=value_getter(latest),
+        previous_value=value_getter(previous),
+        change_percent=latest.zmiana_proc,
+        threshold=threshold,
+        table_no=table_getter(latest),
+    )
+
+
 def check_currency_alerts(
-    currencies_data: dict[str, list[RateRecord]],
+    currencies_data: Mapping[str, Sequence[RateRecord]],
     threshold: float = DEFAULT_THRESHOLD_PERCENT,
 ) -> list[Alert]:
     alerts: list[Alert] = []
     for code, records in currencies_data.items():
-        if len(records) < 2:
-            continue
-        latest, previous = records[-1], records[-2]
-        if abs(latest.zmiana_proc) >= threshold:
-            alerts.append(
-                Alert(
-                    asset_type="currency",
-                    symbol=code,
-                    date=latest.data,
-                    current_value=latest.kurs,
-                    previous_value=previous.kurs,
-                    change_percent=latest.zmiana_proc,
-                    table_no=latest.numer_tabeli,
-                )
-            )
+        alert = _evaluate_series_alert(
+            "currency",
+            code,
+            records,
+            lambda r: r.kurs,
+            threshold,
+            lambda r: r.numer_tabeli,
+        )
+        if alert is not None:
+            alerts.append(alert)
     return alerts
 
 
 def check_gold_alerts(
-    gold_records: list[GoldRecord],
+    gold_records: Sequence[GoldRecord],
     threshold: float = DEFAULT_THRESHOLD_PERCENT,
 ) -> list[Alert]:
-    if len(gold_records) < 2:
-        return []
-    latest, previous = gold_records[-1], gold_records[-2]
-    if abs(latest.zmiana_proc) < threshold:
-        return []
-    return [
-        Alert(
-            asset_type="gold",
-            symbol="ZŁOTO (1g)",
-            date=latest.data,
-            current_value=latest.cena,
-            previous_value=previous.cena,
-            change_percent=latest.zmiana_proc,
-        )
-    ]
+    alert = _evaluate_series_alert(
+        "gold",
+        "ZŁOTO (1g)",
+        gold_records,
+        lambda g: g.cena,
+        threshold,
+    )
+    return [alert] if alert is not None else []
 
 
 def save_alerts_to_json(alerts: Sequence[Alert], output_path: Path) -> None:
