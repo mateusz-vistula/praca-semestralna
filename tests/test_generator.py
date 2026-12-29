@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from src.etl import RateRecord, write_currency_csv
+from src.etl import CURRENCY_CSV_HEADER, RateRecord, write_csv
 from src.generator import generate_html_dashboard, generate_svg_sparkline
 
 
@@ -23,7 +23,7 @@ class TestGenerator(unittest.TestCase):
                 RateRecord("2026-11-01", 4.3000, "001/A/2026", 0.0),
                 RateRecord("2026-11-02", 4.3150, "002/A/2026", 0.35),
             ]
-            write_currency_csv(data_dir / "kursy_eur.csv", sample_eur)
+            write_csv(data_dir / "kursy_eur.csv", CURRENCY_CSV_HEADER, sample_eur)
 
             index_file = generate_html_dashboard(data_dir, output_dir)
             self.assertTrue(index_file.exists())

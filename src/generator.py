@@ -9,10 +9,10 @@ from src.etl import (
     GoldRecord,
     RateRecord,
     SUPPORTED_CURRENCIES,
-    read_currency_csv,
-    read_gold_csv,
-    recalculate_currency_records,
-    recalculate_gold_records,
+    parse_currency_row,
+    parse_gold_row,
+    read_csv_records,
+    recalculate_changes,
 )
 
 
@@ -50,10 +50,16 @@ def generate_html_dashboard(
     now_cet = now_utc.astimezone()
 
     currencies_data = {
-        code: recalculate_currency_records(read_currency_csv(data_dir / f"kursy_{code.lower()}.csv"))
+        code: recalculate_changes(
+            read_csv_records(data_dir / f"kursy_{code.lower()}.csv", parse_currency_row),
+            lambda r: r.kurs,
+        )
         for code in SUPPORTED_CURRENCIES
     }
-    gold_records = recalculate_gold_records(read_gold_csv(data_dir / "ceny_zlota.csv"))
+    gold_records = recalculate_changes(
+        read_csv_records(data_dir / "ceny_zlota.csv", parse_gold_row),
+        lambda r: r.cena,
+    )
 
     chart_dates = [r.data for r in currencies_data["EUR"][-30:]] if currencies_data.get("EUR") else []
     chart_series = {code: [] for code in SUPPORTED_CURRENCIES}
