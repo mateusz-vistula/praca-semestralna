@@ -90,7 +90,7 @@ W systemach bezserwerowych harmonogramy definiowane są w uniwersalnym czasie ko
 
 ## 🛡️ Idempotentność i Obsługa Błędów
 
-Trzy kluczowe wyzwania bezserwerowego potoku danych zostały zaadresowane w kodzie modułu [`src/etl.py`](file:///Users/nulestar/Documents/Chmura%20-%20Projekt/src/etl.py):
+Trzy kluczowe wyzwania bezserwerowego potoku danych zostały zaadresowane w kodzie modułu [`src/etl.py`](src/etl.py):
 
 1. **Gwarancja Idempotentności:**
    - Odczyt istniejącego pliku CSV do mapy klucz-wartość, gdzie unikalnym kluczem jest data notowania `data` (`YYYY-MM-DD`).
@@ -100,7 +100,7 @@ Trzy kluczowe wyzwania bezserwerowego potoku danych zostały zaadresowane w kodz
 
 2. **Obsługa Braku Danych (HTTP 404):**
    - API NBP zwraca kod odpowiedzi `404 Not Found`, jeśli dla wskazanego dnia lub zakresu nie ma notowań (np. święto w środku tygodnia).
-   - Klient [`NBPClient`](file:///Users/nulestar/Documents/Chmura%20-%20Projekt/src/nbp_client.py) przechwytuje kod 404 i traktuje go jako prawidłowy stan pustej odpowiedzi (`[]`), nie powodując awarii potoku.
+   - Klient [`NBPClient`](src/nbp_client.py) przechwytuje kod 404 i traktuje go jako prawidłowy stan pustej odpowiedzi (`[]`), nie powodując awarii potoku.
 
 3. **Odporność na Błędy Sieciowe:**
    - W przypadku awarii sieci lub niedostępności API NBP (kody 5xx, timeout), potok rejestruje błąd w logach, zachowuje dotychczasowy stan plików CSV bez uszkodzenia bazy i generuje stronę na podstawie ostatnich dostępnych danych.
@@ -121,11 +121,11 @@ Pozostałe uprawnienia (np. `actions: write`, `security-events: write`, dostęp 
 
 W ramach projektu zrealizowano pełen pakiet rozszerzeń:
 
-1. **🪙 Notowania Złota:** Pobieranie oficjalnej ceny 1 grama złota wyliczanego przez NBP (`/api/cenyzlota`) i archiwizacja w [`dane/ceny_zlota.csv`](file:///Users/nulestar/Documents/Chmura%20-%20Projekt/dane/ceny_zlota.csv).
-2. **🚨 Automatyczne Zgłoszenia (GitHub Issues):** Skrypt [`src/alerts.py`](file:///Users/nulestar/Documents/Chmura%20-%20Projekt/src/alerts.py) analizuje dzienną zmienność. Jeśli zmiana kursu dowolnej waluty lub złota przekroczy **±1.00%**, w repozytorium automatycznie otwierane jest zgłoszenie (*Issue*) zawierające tabelę notowań i kierunek zmiany (z mechanizmem zapobiegania duplikatom).
-3. **🧪 Testy Jednostkowe CI:** Zestaw 19 testów w katalogu [`tests/`](file:///Users/nulestar/Documents/Chmura%20-%20Projekt/tests/) weryfikujących poprawność matematyczną stóp zwrotu, idempotentność, brak duplikatów i obsługę błędów sieciowych — uruchamiany automatycznie przy każdym `push` i `pull_request` na macierzy wersji Pythona.
-4. **📓 Notatnik Analityczny (Google Colab / Jupyter):** W katalogu [`docs/analiza_kursow.ipynb`](file:///Users/nulestar/Documents/Chmura%20-%20Projekt/docs/analiza_kursow.ipynb) przygotowano interaktywną analizę ekonometryczną czytającą pliki CSV bezpośrednio z repozytorium GitHub (statystyki opisowe, macierz korelacji walut ze złotem, histogram zmienności).
-5. **📊 Historyczny Backfill:** Baza danych została zasilona danymi historycznymi za **ostatnie 6 miesięcy** (140 notowań NBP od `2026-05-14` do `2026-11-27`).
+1. **🪙 Notowania Złota:** Pobieranie oficjalnej ceny 1 grama złota wyliczanego przez NBP (`/api/cenyzlota`) i archiwizacja w [`dane/ceny_zlota.csv`](dane/ceny_zlota.csv).
+2. **🚨 Automatyczne Zgłoszenia (GitHub Issues):** Skrypt [`src/alerts.py`](src/alerts.py) analizuje dzienną zmienność. Jeśli zmiana kursu dowolnej waluty lub złota przekroczy **±1.00%**, w repozytorium automatycznie otwierane jest zgłoszenie (*Issue*) zawierające tabelę notowań i kierunek zmiany (z mechanizmem zapobiegania duplikatom).
+3. **🧪 Testy Jednostkowe CI:** Zestaw 19 testów w katalogu [`tests/`](tests/) weryfikujących poprawność matematyczną stóp zwrotu, idempotentność, brak duplikatów i obsługę błędów sieciowych — uruchamiany automatycznie przy każdym `push` i `pull_request` na macierzy wersji Pythona.
+4. **📓 Notatnik Analityczny (Google Colab / Jupyter):** W katalogu [`docs/analiza_kursow.ipynb`](docs/analiza_kursow.ipynb) przygotowano interaktywną analizę ekonometryczną czytającą pliki CSV bezpośrednio z repozytorium GitHub (statystyki opisowe, macierz korelacji walut ze złotem, histogram zmienności).
+5. **📊 Historyczny Backfill:** Baza danych została zasilona danymi historycznymi za **ostatnie 6 miesięcy** (130 notowań NBP od `2026-05-14` do `2026-11-13`).
 6. **🌐 Nowoczesny Dashboard:** Generowany do `public/index.html` z responsywnymi kartami, wektorowymi wykresami SVG (sparklines) oraz interaktywnym wykresem Chart.js.
 
 ## 💰 Odpowiedniki u Dostawców Chmurowych i Kosztorys
