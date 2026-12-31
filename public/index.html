@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bezserwerowy Potok Danych NBP · Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg-body: #0f172a;
+            --bg-card: #1e293b;
+            --border-color: #334155;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --success: #34d399;
+            --danger: #f87171;
+        }
+        body {
+            margin: 0;
+            padding: 24px;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-primary);
+            line-height: 1.5;
+        }
+        h1, h2, p { margin: 0; }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            gap: 28px;
+        }
+        .site-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 16px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .header-intro {
+            display: grid;
+            gap: 6px;
+        }
+        .sync-meta {
+            text-align: right;
+            display: grid;
+            gap: 2px;
+        }
+        .sync-label { font-size: 12px; color: var(--text-muted); }
+        .sync-cet { font-size: 14px; font-weight: 600; }
+        .sync-utc { font-size: 11px; color: var(--text-muted); }
+        .badge-live {
+            width: fit-content;
+            background: rgba(16, 185, 129, 0.14);
+            color: var(--success);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            padding: 4px 10px;
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .badge-live::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            background: #10b981;
+            border-radius: 50%;
+        }
+        h1 { font-size: 26px; font-weight: 700; }
+        .subtitle { color: var(--text-secondary); font-size: 14px; }
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+        }
+        .card {
+            background: var(--bg-card);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            border-top-width: 4px;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .card-eur { border-top-color: #2563eb; }
+        .card-usd { border-top-color: #059669; }
+        .card-gbp { border-top-color: #7c3aed; }
+        .card-chf { border-top-color: #dc2626; }
+        .card-xau { border-top-color: #d97706; }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+        }
+        .currency-code { font-size: 18px; font-weight: 700; display: block; }
+        .currency-name { font-size: 12px; color: var(--text-muted); }
+        .badge {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 6px;
+            white-space: nowrap;
+        }
+        .badge.positive { background: rgba(16, 185, 129, 0.2); color: var(--success); }
+        .badge.negative { background: rgba(239, 68, 68, 0.2); color: var(--danger); }
+        .badge.neutral { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+        .current-rate { font-size: 24px; font-weight: 700; }
+        .currency-unit { font-size: 14px; color: var(--text-muted); font-weight: 400; }
+        .sparkline { width: 100%; height: 40px; display: block; }
+        .card-footer {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 11px;
+            color: var(--text-muted);
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            padding-top: 8px;
+            margin-top: auto;
+        }
+        .panel {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 22px;
+            display: grid;
+            gap: 16px;
+        }
+        .section-title { font-size: 18px; font-weight: 600; }
+        .chart-box { position: relative; height: 320px; width: 100%; }
+        .table-scroll { overflow-x: auto; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+            text-align: left;
+        }
+        th, td {
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        th {
+            color: var(--text-secondary);
+            font-weight: 500;
+            background: rgba(0, 0, 0, 0.15);
+        }
+        tr:hover td { background: rgba(255, 255, 255, 0.02); }
+        code {
+            font-family: 'JetBrains Mono', monospace;
+            background: rgba(0, 0, 0, 0.25);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        .pos-text { color: var(--success); font-weight: 500; }
+        .neg-text { color: var(--danger); font-weight: 500; }
+        .neu-text { color: var(--text-muted); }
+        .downloads {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            text-decoration: none;
+            color: var(--text-primary);
+            background: var(--border-color);
+        }
+        .btn:hover { background: #475569; }
+        .site-footer {
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 13px;
+            padding-top: 20px;
+            border-top: 1px solid var(--border-color);
+        }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <header class="site-header">
+            <section class="header-intro">
+                <h1>Kursy Walut i Złota NBP</h1>
+                <p class="subtitle">Bezserwerowy potok pobierający oficjalną Tabelę A kursów średnich Narodowego Banku Polskiego</p>
+            </section>
+            <aside class="sync-meta">
+                <span class="sync-label">Ostatnia synchronizacja:</span>
+                <span class="sync-cet">2026-12-19 08:57:38 CET</span>
+                <span class="sync-utc">2026-12-19 07:57:38 UTC</span>
+            </aside>
+        </header>
+
+        <section class="cards-grid" aria-label="Aktualne notowania">
+            <article class="card card-eur"><header class="card-header"><hgroup><span class="currency-code">EUR</span><span class="currency-name">Euro</span></hgroup><span class="badge negative">▼ -0.29%</span></header><p class="current-rate">4.4673 <span class="currency-unit">PLN</span></p><svg viewBox="0 0 160 40" class="sparkline" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="#2563eb" stroke-width="2" points="0.0,34.2 11.4,36.0 22.9,35.2 34.3,31.0 45.7,29.3 57.1,30.0 68.6,30.6 80.0,28.6 91.4,26.0 102.9,12.5 114.3,12.6 125.7,10.0 137.1,4.0 148.6,4.2 160.0,8.6" /></svg><footer class="card-footer"><span>Tabela: <code>231/A/NBP/2026</code></span><span>Data: 2026-11-27</span></footer></article><article class="card card-usd"><header class="card-header"><hgroup><span class="currency-code">USD</span><span class="currency-name">Dolar amerykański</span></hgroup><span class="badge negative">▼ -0.20%</span></header><p class="current-rate">4.0754 <span class="currency-unit">PLN</span></p><svg viewBox="0 0 160 40" class="sparkline" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="#059669" stroke-width="2" points="0.0,32.2 11.4,34.3 22.9,36.0 34.3,26.1 45.7,23.1 57.1,20.4 68.6,20.2 80.0,17.6 91.4,17.5 102.9,10.1 114.3,10.3 125.7,6.5 137.1,4.0 148.6,6.2 160.0,7.6" /></svg><footer class="card-footer"><span>Tabela: <code>231/A/NBP/2026</code></span><span>Data: 2026-11-27</span></footer></article><article class="card card-gbp"><header class="card-header"><hgroup><span class="currency-code">GBP</span><span class="currency-name">Funt szterling</span></hgroup><span class="badge negative">▼ -0.07%</span></header><p class="current-rate">5.3497 <span class="currency-unit">PLN</span></p><svg viewBox="0 0 160 40" class="sparkline" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="#7c3aed" stroke-width="2" points="0.0,31.7 11.4,32.8 22.9,36.0 34.3,30.8 45.7,28.4 57.1,27.5 68.6,25.8 80.0,23.1 91.4,26.0 102.9,13.8 114.3,12.8 125.7,10.0 137.1,5.3 148.6,4.0 160.0,5.1" /></svg><footer class="card-footer"><span>Tabela: <code>231/A/NBP/2026</code></span><span>Data: 2026-11-27</span></footer></article><article class="card card-chf"><header class="card-header"><hgroup><span class="currency-code">CHF</span><span class="currency-name">Frank szwajcarski</span></hgroup><span class="badge negative">▼ -0.43%</span></header><p class="current-rate">4.8775 <span class="currency-unit">PLN</span></p><svg viewBox="0 0 160 40" class="sparkline" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="#dc2626" stroke-width="2" points="0.0,26.7 11.4,29.1 22.9,35.4 34.3,33.9 45.7,35.8 57.1,36.0 68.6,32.9 80.0,33.3 91.4,34.3 102.9,21.4 114.3,19.2 125.7,15.9 137.1,4.0 148.6,6.1 160.0,10.7" /></svg><footer class="card-footer"><span>Tabela: <code>231/A/NBP/2026</code></span><span>Data: 2026-11-27</span></footer></article><article class="card card-xau"><header class="card-header"><hgroup><span class="currency-code">XAU</span><span class="currency-name">Złoto (1 gram)</span></hgroup><span class="badge positive">▲ +0.95%</span></header><p class="current-rate">469.28 <span class="currency-unit">PLN/g</span></p><svg viewBox="0 0 160 40" class="sparkline" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="#d97706" stroke-width="2" points="0.0,4.0 11.4,6.1 22.9,5.2 34.3,6.8 45.7,13.2 57.1,15.1 68.6,17.3 80.0,16.6 91.4,22.2 102.9,26.2 114.3,35.4 125.7,31.9 137.1,29.7 148.6,36.0 160.0,33.4" /></svg><footer class="card-footer"><span>Cena 1g złota (NBP)</span><span>Data: 2026-11-27</span></footer></article>
+        </section>
+
+        <section class="panel">
+            <header>
+                <h2 class="section-title">Wykres kursów walut (ostatnie 30 notowań)</h2>
+                <p class="subtitle">Dane historyczne zagregowane z plików CSV w repozytorium</p>
+            </header>
+            <div class="chart-box">
+                <canvas id="currencyChart"></canvas>
+            </div>
+        </section>
+
+        <section class="panel">
+            <header>
+                <h2 class="section-title">Ostatnie notowania (Tabela A)</h2>
+                <p class="subtitle">Zestawienie kursów wraz ze zmianą dzienną</p>
+            </header>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Data</th>
+                            <th>EUR (Euro)</th>
+                            <th>USD (Dolar)</th>
+                            <th>GBP (Funt)</th>
+                            <th>CHF (Frank)</th>
+                            <th>Złoto (1g PLN)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><code>2026-11-27</code></td><td><strong>4.4673</strong> <small class="neg-text">(-0.29%)</small></td><td><strong>4.0754</strong> <small class="neg-text">(-0.20%)</small></td><td><strong>5.3497</strong> <small class="neg-text">(-0.07%)</small></td><td><strong>4.8775</strong> <small class="neg-text">(-0.43%)</small></td><td><strong>469.28</strong> <small class="pos-text">(+0.95%)</small></td></tr><tr><td><code>2026-11-26</code></td><td><strong>4.4802</strong> <small class="neg-text">(-0.02%)</small></td><td><strong>4.0835</strong> <small class="neg-text">(-0.32%)</small></td><td><strong>5.3533</strong> <small class="pos-text">(+0.08%)</small></td><td><strong>4.8988</strong> <small class="neg-text">(-0.20%)</small></td><td><strong>464.88</strong> <small class="neg-text">(-2.20%)</small></td></tr><tr><td><code>2026-11-25</code></td><td><strong>4.4809</strong> <small class="pos-text">(+0.39%)</small></td><td><strong>4.0966</strong> <small class="pos-text">(+0.36%)</small></td><td><strong>5.3491</strong> <small class="pos-text">(+0.29%)</small></td><td><strong>4.9087</strong> <small class="pos-text">(+1.14%)</small></td><td><strong>475.34</strong> <small class="pos-text">(+0.76%)</small></td></tr><tr><td><code>2026-11-24</code></td><td><strong>4.4633</strong> <small class="pos-text">(+0.17%)</small></td><td><strong>4.0819</strong> <small class="pos-text">(+0.54%)</small></td><td><strong>5.3338</strong> <small class="pos-text">(+0.17%)</small></td><td><strong>4.8535</strong> <small class="pos-text">(+0.31%)</small></td><td><strong>471.74</strong> <small class="pos-text">(+1.27%)</small></td></tr><tr><td><code>2026-11-23</code></td><td><strong>4.4556</strong> <small class="neg-text">(-0.01%)</small></td><td><strong>4.0601</strong> <small class="neg-text">(-0.03%)</small></td><td><strong>5.3246</strong> <small class="pos-text">(+0.06%)</small></td><td><strong>4.8383</strong> <small class="pos-text">(+0.21%)</small></td><td><strong>465.83</strong> <small class="neg-text">(-3.20%)</small></td></tr><tr><td><code>2026-11-20</code></td><td><strong>4.4559</strong> <small class="pos-text">(+0.89%)</small></td><td><strong>4.0613</strong> <small class="pos-text">(+1.09%)</small></td><td><strong>5.3214</strong> <small class="pos-text">(+0.75%)</small></td><td><strong>4.8282</strong> <small class="pos-text">(+1.25%)</small></td><td><strong>481.23</strong> <small class="neg-text">(-1.39%)</small></td></tr><tr><td><code>2026-11-19</code></td><td><strong>4.4165</strong> <small class="pos-text">(+0.17%)</small></td><td><strong>4.0176</strong> <small class="pos-text">(+0.01%)</small></td><td><strong>5.2816</strong> <small class="neg-text">(-0.18%)</small></td><td><strong>4.7684</strong> <small class="neg-text">(-0.10%)</small></td><td><strong>487.99</strong> <small class="neg-text">(-1.88%)</small></td></tr><tr><td><code>2026-11-18</code></td><td><strong>4.4089</strong> <small class="pos-text">(+0.13%)</small></td><td><strong>4.0170</strong> <small class="pos-text">(+0.37%)</small></td><td><strong>5.2909</strong> <small class="pos-text">(+0.17%)</small></td><td><strong>4.7731</strong> <small class="neg-text">(-0.04%)</small></td><td><strong>497.35</strong> <small class="pos-text">(+0.25%)</small></td></tr><tr><td><code>2026-11-17</code></td><td><strong>4.4032</strong> <small class="neg-text">(-0.04%)</small></td><td><strong>4.0022</strong> <small class="pos-text">(+0.04%)</small></td><td><strong>5.2821</strong> <small class="pos-text">(+0.10%)</small></td><td><strong>4.7749</strong> <small class="pos-text">(+0.30%)</small></td><td><strong>496.13</strong> <small class="neg-text">(-0.74%)</small></td></tr><tr><td><code>2026-11-16</code></td><td><strong>4.4048</strong> <small class="neg-text">(-0.05%)</small></td><td><strong>4.0007</strong> <small class="pos-text">(+0.39%)</small></td><td><strong>5.2768</strong> <small class="pos-text">(+0.06%)</small></td><td><strong>4.7607</strong> <small class="neg-text">(-0.02%)</small></td><td><strong>499.82</strong> <small class="neg-text">(-0.63%)</small></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel">
+            <header>
+                <h2 class="section-title">Surowe zbiory danych (CSV)</h2>
+                <p class="subtitle">Pliki zasilane codziennie w procesie ETL. Można je wczytywać bezpośrednio np. w Pythonie lub Google Colab.</p>
+            </header>
+            <nav class="downloads" aria-label="Surowe pliki CSV">
+                <a class="btn" href="dane/kursy_eur.csv" download>kursy_eur.csv</a><a class="btn" href="dane/kursy_usd.csv" download>kursy_usd.csv</a><a class="btn" href="dane/kursy_gbp.csv" download>kursy_gbp.csv</a><a class="btn" href="dane/kursy_chf.csv" download>kursy_chf.csv</a><a class="btn" href="dane/ceny_zlota.csv" download>ceny_zlota.csv</a>
+            </nav>
+        </section>
+
+        <footer class="site-footer">
+            Projekt: <strong>Temat 4 · Bezserwerowy potok danych: kursy walut NBP</strong><br>
+            Autorzy: Mateusz Abramek, Łukasz Charkot, Robert Tracz
+        </footer>
+    </main>
+
+    <script>
+        const ctx = document.getElementById('currencyChart');
+        if (ctx) {
+            const labels = ["2026-10-16", "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10", "2026-11-12", "2026-11-13", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27"];
+            const datasets = [{"label": "EUR/PLN", "data": [4.3661, 4.3702, 4.3716, 4.3641, 4.3685, 4.3917, 4.4026, 4.4056, 4.409, 4.3951, 4.3955, 4.4185, 4.4233, 4.4014, 4.3916, 4.3925, 4.3873, 4.3895, 4.4018, 4.407, 4.4048, 4.4032, 4.4089, 4.4165, 4.4559, 4.4556, 4.4633, 4.4809, 4.4802, 4.4673], "borderColor": "#2563eb", "backgroundColor": "rgba(37, 99, 235, 0.1)", "borderWidth": 2, "tension": 0.25, "pointRadius": 2}, {"label": "USD/PLN", "data": [3.8827, 3.8974, 3.8959, 3.8889, 3.8886, 3.9247, 3.9293, 3.9542, 3.9624, 3.9473, 3.9251, 3.9389, 3.9526, 3.9097, 3.9101, 3.9321, 3.9199, 3.9099, 3.9676, 3.9852, 4.0007, 4.0022, 4.017, 4.0176, 4.0613, 4.0601, 4.0819, 4.0966, 4.0835, 4.0754], "borderColor": "#059669", "backgroundColor": "rgba(5, 150, 105, 0.1)", "borderWidth": 2, "tension": 0.25, "pointRadius": 2}, {"label": "GBP/PLN", "data": [5.1746, 5.1946, 5.2003, 5.2112, 5.2133, 5.2498, 5.2428, 5.2654, 5.2645, 5.2545, 5.2701, 5.2869, 5.3037, 5.2737, 5.2644, 5.263, 5.2593, 5.249, 5.2659, 5.2737, 5.2768, 5.2821, 5.2909, 5.2816, 5.3214, 5.3246, 5.3338, 5.3491, 5.3533, 5.3497], "borderColor": "#7c3aed", "backgroundColor": "rgba(124, 58, 237, 0.1)", "borderWidth": 2, "tension": 0.25, "pointRadius": 2}, {"label": "CHF/PLN", "data": [4.7099, 4.7274, 4.7227, 4.7167, 4.7424, 4.7681, 4.7562, 4.7729, 4.7722, 4.7628, 4.7795, 4.7983, 4.8324, 4.7883, 4.7844, 4.8037, 4.7925, 4.7637, 4.7703, 4.7618, 4.7607, 4.7749, 4.7731, 4.7684, 4.8282, 4.8383, 4.8535, 4.9087, 4.8988, 4.8775], "borderColor": "#dc2626", "backgroundColor": "rgba(220, 38, 38, 0.1)", "borderWidth": 2, "tension": 0.25, "pointRadius": 2}];
+
+            new Chart(ctx, {
+                type: 'line',
+                data: { labels, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            labels: { color: '#94a3b8', font: { family: 'Inter', size: 12 } }
+                        },
+                        tooltip: {
+                            backgroundColor: '#1e293b',
+                            titleColor: '#f8fafc',
+                            bodyColor: '#cbd5e1',
+                            borderColor: '#334155',
+                            borderWidth: 1
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                            ticks: { color: '#64748b', maxTicksLimit: 12 }
+                        },
+                        y: {
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                            ticks: { color: '#64748b' }
+                        }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
