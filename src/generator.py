@@ -473,7 +473,7 @@ def generate_html_dashboard(
 
         <footer class="site-footer">
             Projekt: <strong>Temat 4 · Bezserwerowy potok danych: kursy walut NBP</strong><br>
-            Autorzy: Mateusz Abramek, Łukasz Charkot, Robert Tracz &bull; Repozytorium zasilane automatycznie przez GitHub Actions (cron: <code>30 12 * * 1-5</code> UTC)
+            Autorzy: Mateusz Abramek, Łukasz Charkot, Robert Tracz
         </footer>
     </main>
 

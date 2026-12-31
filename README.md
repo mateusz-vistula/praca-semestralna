@@ -5,6 +5,8 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
+🌐 **Dashboard online (GitHub Pages):** https://mateusz-vistula.github.io/praca-semestralna/
+
 > **W jednym zdaniu:** W pełni bezserwerowy potok ETL, który bez żadnego dedykowanego serwera, codziennie w dni robocze o ustalonej porze pobiera kursy walut oraz ceny złota z oficjalnego API Narodowego Banku Polskiego (NBP), idempotentnie aktualizuje zbiory danych CSV w repozytorium, wykrywa dzienne wahania kursów przekraczające próg 1.0% generując automatyczne zgłoszenia w GitHub Issues i publikuje interaktywny dashboard na GitHub Pages.
 
 ## 📑 Spis Treści
